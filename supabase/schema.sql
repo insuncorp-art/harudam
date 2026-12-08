@@ -99,3 +99,6 @@ create table if not exists public.harudam_google_tokens (
 alter table public.harudam_google_tokens enable row level security;
 -- 정책 없음 = 브라우저(anon/authenticated)에서는 접근 불가, 서버 함수(secret 키)만 접근
 revoke all on public.harudam_google_tokens from anon, authenticated;
+-- 새 프로젝트는 표를 자동 공개하지 않으므로 서버 함수(service_role) 권한을 명시적으로 부여
+grant usage on schema public to service_role;
+grant select, insert, update, delete on public.harudam_google_tokens to service_role;
