@@ -1,6 +1,6 @@
 {
-  "supabaseUrl": "",
-  "publishableKey": "",
-  "siteUrl": "",
-  "googleClientId": ""
+  "supabaseUrl": "https://eliveraufwiynadkalnw.supabase.co",
+  "publishableKey": "sb_publishable_BwPktYpDgaNedGTazcKnRw_MlzFm6nI",
+  "siteUrl": "https://insuncorp-art.github.io/harudam/",
+  "googleClientId": "395410187913-4feiu5erf5q60ou96mijd28k03mc08e2.apps.googleusercontent.com"
 }
