@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://*.supabase.co https://www.googleapis.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#436c57">
+<meta name="description" content="하루담 — 일기·가계부·일정·메모·알바 기록을 한 달력에. PC와 휴대폰을 구글 계정으로 연결합니다.">
+<title>하루담</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/app.css?v=1.6.0">
+</head>
+<body>
+<div id="harudam-side-tabs" lang="ko">
+  <section class="hd-device" aria-label="하루담">
+    <header class="hd-appbar">
+      <div class="hd-brand"><span class="hd-mark" aria-hidden="true">하</span><div><strong>하루담</strong><span>D&amp;I Science</span></div></div>
+      <button class="hd-preview-badge" data-action="account-open" data-sync-badge>계정</button>
+    </header>
+    <div class="hd-layout">
+      <nav id="hd-navigation" class="hd-navigation" aria-label="하루담 메뉴"></nav>
+      <div class="hd-workspace">
+        <div id="move-undo" hidden role="status" aria-live="polite"></div>
+        <div id="countdown-notice" class="countdown-notice" hidden role="status" aria-live="polite"></div>
+        <div id="app"><div class="loading"><h1>하루담</h1><p>오늘의 기록을 여는 중이에요.</p></div></div>
+        <div id="overlay" hidden></div>
+      </div>
+    </div>
+  </section>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <input type="file" id="import-file" accept=".json,.harudam,application/json" hidden>
+  <input type="file" id="photo-file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+  <div id="camera-layer" hidden></div>
+</div>
+<noscript>하루담은 JavaScript가 필요합니다.</noscript>
+<script src="js/countdown-core.js?v=1.6.0"></script>
+<script src="js/countdown-ui.js?v=1.6.0"></script>
+<script src="js/life-core.js?v=1.6.0"></script>
+<script src="js/life-ui.js?v=1.6.0"></script>
+<script src="js/media.js?v=1.6.0"></script>
+<script src="js/hub-core.js?v=1.6.0"></script>
+<script src="js/hub-ui.js?v=1.6.0"></script>
+<script src="js/core.js?v=1.6.0"></script>
+<script src="js/sync.js?v=1.6.0"></script>
+<script src="js/store.js?v=1.6.0"></script>
+<script src="js/cloud.js?v=1.6.0"></script>
+<script src="js/gcal-core.js?v=1.6.0"></script>
+<script src="js/gcal.js?v=1.6.0"></script>
+<script src="js/drag.js?v=1.6.0"></script>
+<script src="js/pwa.js?v=1.6.0"></script>
+<script src="js/card-parser.js?v=1.6.0"></script>
+<script src="js/card-ui.js?v=1.6.0"></script>
+<script src="js/app.js?v=1.6.0"></script>
+<script src="js/backnav.js?v=1.6.0"></script>
+</body>
+</html>

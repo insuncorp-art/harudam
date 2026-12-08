@@ -1,0 +1,71 @@
+/* Deadline UI: foreground-only reminders. No notification permission, background
+ * alarm, service-worker push, or new external data transmission is introduced. */
+(function(root){'use strict';
+root.HaruCountdownUI={create(ctx){
+  const C=ctx.core,T=root.HaruCountdown,esc=C.escapeHTML,$=s=>document.querySelector(s);
+  let edit=null,scope='',stages=new Map(),pending=[],notice=null,limit=40,filter='active',started=false;
+  const modeLabels={custom:'지정 시간',days:'일',weeks:'주',months:'월',dayEnd:'오늘 종료',weekEnd:'이번 주 종료',monthEnd:'이번 달 종료'};
+  const leadLabel=m=>m===1440?'1일 전':m===60?'1시간 전':m?m+'분 전':'도달 시만';
+  const records=()=>T.ordered(ctx.getData().entries);
+  const find=id=>ctx.getData().entries.find(e=>e.id===id&&!e.deletedAt&&T.isTimer(e));
+  const stamp=()=>new Date().toISOString();
+  function countHTML(e){return `<strong class="cd-count" data-cd-id="${esc(e.id)}" aria-live="off">${esc(T.label(e))}</strong>`;}
+  function card(e,compact=false){return `<button class="cd-item ${compact?'cd-compact':''} ${e.done?'cd-done':''}" data-action="cd-view" data-id="${esc(e.id)}"><span class="cd-item-top"><span class="cd-name">⏳ ${esc(e.title)}</span><span class="cd-status" data-cd-status="${esc(e.id)}">${e.done?'완료':T.target(e)<=Date.now()?'기한 지남':'남은 시간'}</span></span>${countHTML(e)}<span class="cd-target">${esc(e.date)} ${esc(e.time)} · 한국시간</span></button>`;}
+  function dashboard(){const arr=records().filter(e=>!e.done);return `<section class="countdown-panel card" aria-label="남은 시간"><div class="cd-heading"><div><div class="eyebrow">TIME LEFT</div><h2>남은 시간</h2></div><div class="cd-actions"><button class="text-btn" data-action="cd-list">전체 보기</button><button class="btn secondary" data-action="cd-new">＋ 시간 추가</button></div></div><p class="cd-caption">오늘부터 중요한 약속까지, 남은 시간을 확인하세요. <span>한국시간 기준 · 주간은 월~일</span></p><div class="cd-periods">${[['dayEnd','오늘'],['weekEnd','이번 주'],['monthEnd','이번 달']].map(([k,n])=>`<button class="cd-period" data-action="cd-new" data-preset="${k}" aria-label="${n} 마감 시간으로 목표 추가"><span>${n} 끝까지</span><strong data-cd-boundary="${k}" aria-live="off">${esc(T.format(T.boundary(k,Date.now())))}</strong><small>${k==='dayEnd'?'다음 날 00:00':k==='weekEnd'?'다음 월요일 00:00':'다음 달 1일 00:00'}</small></button>`).join('')}</div><div class="cd-dashboard-list">${arr.length?arr.slice(0,3).map(e=>card(e,true)).join(''):'<p class="cd-empty">목표 시간을 저장하면 이곳에서 계속 확인할 수 있어요.</p>'}</div>${arr.length>3?`<button class="text-btn" data-action="cd-list">목표 ${arr.length}개 모두 보기 →</button>`:''}<p class="cd-footnote">화면을 보고 있을 때 남은 시간을 갱신합니다. 앱 종료·화면 잠금 중 알람은 지원하지 않습니다.</p></section>`;}
+  function list(){edit=null;let arr=records().filter(e=>filter==='all'||(filter==='done'?e.done:!e.done));ctx.modal('남은 시간 모아보기',`<div class="cd-manager-head"><p class="small muted">${arr.length}개의 목표 · 한국시간<br>일·주·월과 직접 지정한 시각을 관리합니다.</p><button class="btn secondary" data-action="cd-new">＋ 추가</button></div><div class="chips cd-filters">${[['active','진행·기한 지남'],['done','완료'],['all','전체']].map(([v,l])=>`<button class="chip ${filter===v?'active':''}" data-action="cd-filter" data-filter="${v}">${l}</button>`).join('')}</div><div class="cd-manager-list">${arr.length?arr.slice(0,limit).map(e=>card(e)).join(''):'<p class="cd-empty">표시할 목표가 없어요. 새 시간을 추가해 보세요.</p>'}</div>${arr.length>limit?'<button class="btn outline wide" data-action="cd-more">더 보기</button>':''}<p class="cd-footnote">완료 표시는 직접 설정합니다. 시간이 지나도 기록은 지우지 않아요.</p>`,`<button class="btn outline" data-action="close-modal">닫기</button>`,false,'cd-list');tick();}
+  function open(id,preset){
+    const old=id?find(id):null;if(id&&!old)return ctx.toast('이 목표를 찾을 수 없어요.');
+    if(!old&&records().filter(e=>!e.done).length>=200)throw Error('진행 중인 목표는 최대 200개예요. 지난 목표를 완료하거나 삭제해 주세요.');
+    const now=Date.now(),p=preset?T.preset(preset,1,now):T.preset('minutes',60,now);
+    const chosen=ctx.selected?.();if(!id&&!preset&&chosen&&T.epoch(chosen,'18:00')>now){p.date=chosen;p.time='18:00';}
+    edit={id:old?.id||null,expected:old?JSON.stringify(old):null,base:old?JSON.parse(JSON.stringify(old)):null,dirty:false};
+    const mode=preset||'custom',opts=old?.countdown||{alertEnabled:true,leadMinutes:10,displayUnit:'days'};
+    ctx.modal(id?'남은 시간 수정':'남은 시간 추가',`<div class="form-group"><label for="cd-title">이름</label><input id="cd-title" maxlength="160" placeholder="예: 퇴근, 여행 출발, 보고서 마감" value="${esc(old?.title||'')}"></div><div class="form-group"><label for="cd-mode">기간 설정</label><div class="cd-presets">${[['dayEnd','오늘 종료'],['weekEnd','이번 주 종료'],['monthEnd','이번 달 종료']].map(([m,n])=>`<button class="chip" data-action="cd-preset" data-preset="${m}">${n}</button>`).join('')}</div><select id="cd-mode">${[['custom','지정 날짜·시간'],['days','일 단위 · N일 뒤'],['weeks','주 단위 · N주 뒤'],['months','월 단위 · N개월 뒤']].map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select><div id="cd-relative" class="cd-relative" hidden><label for="cd-quantity">기간 수</label><input id="cd-quantity" type="number" min="1" max="10000" step="1" value="1" inputmode="numeric"><button class="btn outline" data-action="cd-apply">지금 기준 적용</button></div><p class="field-hint">기간 선택·적용 시 목표를 한 번 정합니다. 저장된 목표는 자동으로 연장되지 않아요. 월은 달력 기준이며 없는 날짜는 말일로 맞춥니다.</p></div><div class="row"><div class="form-group"><label for="cd-date">목표 날짜 · 한국시간</label><input id="cd-date" type="date" min="1900-01-01" max="2100-12-31" value="${esc(old?.date||p.date)}"></div><div class="form-group"><label for="cd-time">목표 시각</label><input id="cd-time" type="time" step="60" value="${esc(old?.time||p.time)}"></div></div><div class="cd-shortcuts"><button class="text-btn" data-action="cd-offset" data-minutes="10">10분 뒤</button><button class="text-btn" data-action="cd-offset" data-minutes="60">1시간 뒤</button></div><div class="form-group"><label for="cd-unit">남은 시간 표시 단위</label><select id="cd-unit">${[['days','일 + 시:분:초'],['weeks','주 + 일 + 시:분:초'],['months','개월 + 일 + 시:분:초']].map(([v,l])=>`<option value="${v}" ${opts.displayUnit===v?'selected':''}>${l}</option>`).join('')}</select></div><div class="cd-live-preview" id="cd-preview" aria-live="off"></div><div class="form-group"><label class="toggle-row"><input id="cd-alert" type="checkbox" ${opts.alertEnabled?'checked':''}>화면에서 마감 안내 받기</label><label for="cd-lead">미리 안내</label><select id="cd-lead">${T.LEADS.map(n=>`<option value="${n}" ${opts.leadMinutes===n?'selected':''}>${leadLabel(n)}${n?' + 도달 시':''}</option>`).join('')}</select><p class="field-hint">현재 앱 화면에서만 안내합니다. 소리·진동·휴대폰 잠금화면 알림은 없습니다. 다시 열면 지난 시간 여부를 확인할 수 있어요.</p></div><div class="form-group"><label for="cd-body">메모</label><textarea id="cd-body" maxlength="30000" placeholder="목표에 대한 메모">${esc(old?.body||'')}</textarea></div><p class="small muted">저장하기를 눌러 확정합니다. 작성 중 내용은 임시저장하지 않습니다.</p>`,`<button class="btn outline" data-action="close-modal">취소</button><button class="btn" data-action="cd-save">저장하기</button>`,false,'cd-editor');
+    edit.mode=old?.countdown.mode||mode;$('#cd-lead').disabled=!opts.alertEnabled;preview();
+  }
+  function setTarget(p,mode){$('#cd-date').value=p.date;$('#cd-time').value=p.time;edit.mode=mode;edit.dirty=true;preview();}
+  function relative(){const mode=$('#cd-mode').value;$('#cd-relative').hidden=mode==='custom';if(mode==='custom'){edit.mode='custom';return preview();}const n=Number($('#cd-quantity').value);setTarget(T.preset(mode,n),mode);}
+  function preview(){if(!edit||!$('#cd-preview'))return;try{const to=T.epoch($('#cd-date').value,$('#cd-time').value),now=Date.now();$('#cd-preview').textContent=(to<=now?'이미 지난 목표 · ': '현재 남은 시간 · ')+T.format(to,now,$('#cd-unit').value);}catch(e){$('#cd-preview').textContent='목표 날짜·시각을 입력해 주세요.';}}
+  async function save(){
+    if(!edit||!$('#cd-title'))return;const savedEdit=edit,old=edit.base,title=$('#cd-title').value.trim(),date=$('#cd-date').value,time=$('#cd-time').value;
+    if(!title)throw Error('목표 이름을 입력해 주세요.');if($('#cd-mode').value!=='custom')T.preset($('#cd-mode').value,Number($('#cd-quantity').value));const to=T.epoch(date,time),unchangedTarget=old&&date===old.date&&time===old.time;
+    if(to<=Date.now()&&!unchangedTarget)throw Error('현재보다 이후의 날짜와 시간을 선택해 주세요.');
+    const raw={...(old||{}),id:old?.id||C.uid(),type:'event',title,date,time,endDate:date,endTime:'',body:$('#cd-body').value,done:old?.done||false,updatedAt:stamp(),countdown:{version:1,timeZone:'Asia/Seoul',mode:edit.mode,displayUnit:$('#cd-unit').value,leadMinutes:Number($('#cd-lead').value),alertEnabled:$('#cd-alert').checked}};
+    const normalized=C.entry(raw);
+    await ctx.commit(next=>{if(savedEdit.id){const i=next.entries.findIndex(e=>e.id===savedEdit.id);if(i<0||JSON.stringify(next.entries[i])!==savedEdit.expected)throw Error('다른 곳에서 이 기록을 바꿨어요. 입력 내용을 복사한 뒤 다시 열어 주세요.');next.entries[i]=normalized;}else next.entries.push(normalized);});
+    edit=null;await ctx.close(true);ctx.redraw();ctx.toast('남은 시간을 저장했어요. 달력에서 확인할 수 있어요.');
+  }
+  function view(id){const e=find(id);if(!e)return ctx.toast('이 목표를 찾을 수 없어요.');edit=null;ctx.modal('남은 시간 자세히',`<span class="pill">${esc(modeLabels[e.countdown.mode])} · 한국시간</span><h2 class="view-title">${esc(e.title)}</h2><div class="cd-detail-count">${countHTML(e)}</div><div class="detail-row"><span>목표</span><strong>${esc(e.date)} ${esc(e.time)}</strong></div><div class="detail-row"><span>화면 안내</span><strong>${e.countdown.alertEnabled?leadLabel(e.countdown.leadMinutes)+(e.countdown.leadMinutes?' + 도달 시':''):'사용 안 함'}</strong></div><div class="spacer"></div><p class="view-body">${esc(e.body)}</p><div class="spacer"></div><button class="btn secondary wide" data-action="event-done" data-id="${esc(id)}">${e.done?'진행 중으로 되돌리기':'완료로 표시하기'}</button><button class="text-btn" data-action="jump-date" data-date="${esc(e.date)}">달력에서 이 날짜 보기 →</button><p class="cd-footnote">앱이 열려 있을 때만 화면 안내를 제공합니다. 지난 목표의 내용 수정은 가능하며, 새 마감 시각은 현재 이후로 지정해 주세요.</p>`,`<button class="btn danger" data-action="delete-ask" data-id="${esc(id)}">삭제</button><button class="btn" data-action="cd-edit" data-id="${esc(id)}">수정하기</button>`,false,'cd-view');tick();}
+  function clearNotice(){notice=null;const n=$('#countdown-notice');if(n){n.hidden=true;n.innerHTML='';}}
+  function tick(){
+    if(document.hidden)return;
+    const currentScope=(ctx.isDemo()?'demo:':'real:')+(ctx.getData()._sync?.owner||'guest');
+    if(scope!==currentScope){scope=currentScope;stages.clear();pending=[];clearNotice();}
+    const now=Date.now(),arr=records(),map=new Map(arr.map(e=>[e.id,e]));
+    document.querySelectorAll('[data-cd-boundary]').forEach(el=>{try{el.textContent=T.format(T.boundary(el.dataset.cdBoundary,now),now);}catch(e){el.textContent='지원 날짜 범위를 넘었어요';}});
+    document.querySelectorAll('[data-cd-id]').forEach(el=>{const e=map.get(el.dataset.cdId);if(e){el.textContent=T.label(e,now);el.classList.toggle('cd-expired',!e.done&&T.target(e)<=now);}});
+    document.querySelectorAll('[data-cd-status]').forEach(el=>{const e=map.get(el.dataset.cdStatus);if(e)el.textContent=e.done?'완료':T.target(e)<=now?'기한 지남':'남은 시간';});
+    const keys=new Set();for(const e of arr){const key=[e.id,T.target(e),e.countdown.leadMinutes,e.countdown.alertEnabled,e.done].join('|'),s=T.stage(e,now);keys.add(key);const previous=stages.get(key);if(previous!==undefined&&s>previous&&s>0)pending.push({id:e.id,target:T.target(e),stage:s});stages.set(key,s);}
+    for(const key of stages.keys())if(!keys.has(key))stages.delete(key);
+    const valid=a=>{const e=map.get(a.id);return e&&!e.done&&e.countdown.alertEnabled&&T.target(e)===a.target;};
+    pending=pending.filter(valid);if(notice&&(!valid(notice)||pending.some(a=>a.id===notice.id&&a.stage>notice.stage)))clearNotice();
+    const n=$('#countdown-notice'),isModal=ctx.modalOpen?.();if(n){n.hidden=!!isModal||!notice;}
+    if(!isModal&&!notice&&pending.length){const grouped=new Map();for(const a of pending){const old=grouped.get(a.id);if(!old||a.stage>old.stage)grouped.set(a.id,a);}pending=[...grouped.values()];notice=pending.shift();const e=map.get(notice.id);if(n){n.innerHTML=`<div class="grow"><strong>${notice.stage===2?'설정한 시간이 되었어요':'마감이 가까워졌어요'}</strong><p>${esc(e.title)} · ${esc(T.label(e,now))}</p></div><button class="text-btn" data-action="cd-alert-view" data-id="${esc(e.id)}">확인</button><button class="icon-btn" data-action="cd-dismiss" aria-label="시간 안내 닫기">×</button>`;n.hidden=false;}}
+    preview();
+  }
+  async function dispatch(action,d){
+    switch(action){
+      case 'cd-new':open(null,d.preset);break;case 'cd-edit':open(d.id);break;case 'cd-save':await save();break;case 'cd-view':view(d.id);break;
+      case 'cd-list':limit=40;list();break;case 'cd-filter':filter=['active','done','all'].includes(d.filter)?d.filter:'active';limit=40;list();break;case 'cd-more':limit+=40;list();break;
+      case 'cd-preset':if(!edit)return;$('#cd-mode').value='custom';$('#cd-relative').hidden=true;setTarget(T.preset(d.preset,1),d.preset);break;
+      case 'cd-offset':if(!edit)return;$('#cd-mode').value='custom';$('#cd-relative').hidden=true;setTarget(T.preset('minutes',Number(d.minutes)),'custom');break;
+      case 'cd-apply':relative();break;case 'cd-dismiss':clearNotice();tick();break;case 'cd-alert-view':clearNotice();view(d.id);break;
+    }
+  }
+  function beforeClose(skip){if(!edit)return true;if(!skip&&edit.dirty&&!confirm('저장하지 않은 남은 시간 설정을 닫을까요?'))return false;edit=null;return true;}
+  document.addEventListener('input',e=>{if(edit&&e.target.id.startsWith('cd-')){edit.dirty=true;if(['cd-date','cd-time'].includes(e.target.id)){edit.mode='custom';$('#cd-mode').value='custom';$('#cd-relative').hidden=true;}preview();}});
+  document.addEventListener('change',e=>{if(!edit||!e.target.id.startsWith('cd-'))return;try{edit.dirty=true;if(e.target.id==='cd-mode'||e.target.id==='cd-quantity')relative();preview();$('#cd-lead').disabled=!$('#cd-alert').checked;const er=$('#form-error');if(er)er.textContent='';}catch(err){const er=$('#form-error');if(er)er.textContent=err.message;}});
+  function start(){if(started)return;started=true;tick();setInterval(tick,1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick();});window.addEventListener('focus',tick);}
+  return {dashboard,card,list,open,view,dispatch,tick,start,beforeClose,isEditing:()=>!!edit};
+}};
+})(typeof globalThis!=='undefined'?globalThis:this);
